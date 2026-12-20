@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>心形提示動畫 (同步消失版)</title>
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #1a1a1a;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+
+        .tip-box {
+            position: absolute;
+            width: 120px;
+            height: 60px;
+            color: #000;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 5px;
+            font-size: 14px;
+            box-sizing: border-box;
+            transform: translate(-50%, -50%);
+            
+            /* <--- 變更：只應用淡入動畫 --- */
+            animation: fade-in 0.5s ease-out forwards;
+        }
+
+        /* <--- 新增：用於觸發淡出效果的 class --- */
+        .tip-box.fading-out {
+            animation: fade-out 1s ease-in forwards;
+        }
+
+        /* <--- 變更：淡入動畫 --- */
+        @keyframes fade-in {
+            from {
+                opacity: 0;
+                transform: translate(-50%, -50%) scale(0.8);
+            }
+            to {
+                opacity: 1;
+                transform: translate(-50%, -50%) scale(1);
+            }
+        }
+
+        /* <--- 新增：淡出動畫 --- */
+        @keyframes fade-out {
+            from {
+                opacity: 1;
+                transform: translate(-50%, -50%) scale(1);
+            }
+            to {
+                opacity: 0;
+                transform: translate(-50%, -50%) scale(0.8);
+            }
+        }
+    </style>
+</head>
+<body>
+
+<script>
+    // --- 設定 ---
+    const DESIRED_POINTS = 100;
+    const CREATION_INTERVAL_MS = 100; // 50ms = 速度加倍
+    const VIEWING_DURATION_MS = 3000; // 欣賞時間 3 秒
+    const FADE_OUT_DURATION_MS = 1000; // 淡出動畫時間 1 秒
+    
+    const TIPS = [
+        "保持好心情", "我想你了", "保持微笑", "天天都要元氣滿滿",
+        "別熬夜", "記得吃水果", "好好吃飯", "多喝水",
+        "每天都要開心", "保持你的純真", "你的微笑很特別", "要一直幸福哦",
+        "想你的每一天", "照顧好自己", "記得想我"
+    ];
+
+    function generateHeartPoints(numPoints, screenW, screenH) {
+        const points = [];
+        const centerX = screenW / 2;
+        const centerY = screenH / 2;
+        const scale = Math.min(screenW / 40, screenH / 40);
+
+        for (let i = 0; i < numPoints; i++) {
+            const t = (i / numPoints) * 2 * Math.PI;
+            const x = 16 * Math.pow(Math.sin(t), 3);
+            const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+            const finalX = centerX + x * scale;
+            const finalY = centerY - y * scale;
+            points.push({ x: finalX, y: finalY });
+        }
+        return points;
+    }
+
+    function createTipWindow(x, y) {
+        const tipBox = document.createElement('div');
+        tipBox.className = 'tip-box';
+        tipBox.style.left = `${x}px`;
+        tipBox.style.top = `${y}px`;
+
+        const r = Math.floor(Math.random() * 56) + 200;
+        const g = Math.floor(Math.random() * 56) + 200;
+        const b = Math.floor(Math.random() * 56) + 200;
+        tipBox.style.backgroundColor = `rgb(${r}, ${g}, ${b})`;
+        tipBox.innerText = TIPS[Math.floor(Math.random() * TIPS.length)];
+
+        document.body.appendChild(tipBox);
+
+        // <--- 變更：移除獨立的關閉計時器，改為返回創建的元素 ---
+        return tipBox;
+    }
+    
+    function sleep(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    async function run() {
+        const screenW = window.innerWidth;
+        const screenH = window.innerHeight;
+        const heartPoints = generateHeartPoints(DESIRED_POINTS, screenW, screenH);
+        
+        // <--- 新增：用於收集所有創建的提示框 ---
+        const createdTips = [];
+
+        for (const point of heartPoints) {
+            const newTip = createTipWindow(point.x, point.y);
+            createdTips.push(newTip); // 收集起來
+            await sleep(CREATION_INTERVAL_MS);
+        }
+
+        // --- 心形已完成，開始處理集體消失 ---
+        console.log(`心形圖案已完成，包含 ${createdTips.length} 個元素。`);
+        
+        // 1. 等待一段時間讓使用者欣賞
+        await sleep(VIEWING_DURATION_MS);
+        console.log("開始同步淡出...");
+
+        // 2. 為所有元素添加 fading-out class 來觸發淡出動畫
+        for (const tip of createdTips) {
+            tip.classList.add('fading-out');
+        }
+
+        // 3. 等待淡出動畫結束後，從 DOM 中徹底移除所有元素
+        setTimeout(() => {
+            console.log("清理 DOM 元素...");
+            for (const tip of createdTips) {
+                tip.remove();
+            }
+            console.log("動畫結束。");
+        }, FADE_OUT_DURATION_MS);
+    }
+
+    window.onload = run;
+</script>
+
+</body>
+</html>
