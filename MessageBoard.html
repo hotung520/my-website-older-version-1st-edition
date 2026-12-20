@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <title>河潼Login</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" sizes="16x16" href="個人/个人专属图片1；1.png">
+  <link rel="icon" sizes="32x32" href="個人/个人专属图片1；1.png">
+  <link rel="icon" sizes="48x48" href="個人/个人专属图片1；1.png">
+  <style>
+    body{
+      height: 100%;
+      width: 100%;
+      background:linear-gradient(to left,rgb(212, 120, 255),rgb(226, 255, 97));
+    }
+    form{
+          display: inline-block;
+          background:linear-gradient(to right,rgb(223, 118, 255),rgb(255, 192, 97));
+          color: rgb(0, 26, 255);
+          width: 500;
+          height: 350; 
+      }
+      fieldset{
+          border-color: #2f00ff;
+          border-radius: 12px;
+          width:auto;
+          height:auto;
+      }
+  </style>
+  <script src="工具/留言板.js" defer></script>
+</head>
+<body>
+  <form id="Hetong520">
+      <fieldset>
+          <legend>留言板</legend>
+          <label>你想對設計者説的言語:</label><br>
+          <textarea type="text" id="userSpeech" placeholder="可在這輸入内容(字限200)" cols="40" rows="5" maxlength="200" required></textarea>
+          <br><br>
+          <label> 發送人:
+              <input type="radio" name="option" value="anonymous" required>匿名
+          </label>  
+          <label>
+              <input type="radio"  name="option" value="custom" required>自訂: 
+          </label>
+          <textarea type="text" id="customText" placeholder="可在這輸入名字(字限40)" rows="1" maxlength="40"></textarea>
+          <br><br>
+          <input type="reset"> <input type="submit" value="發送">
+      </fieldset>
+      <br>
+  </form>
+</body>
+</html>

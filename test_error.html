@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高級互動式鋼琴 (高音質版)</title>
+    <style>
+        /* --- 基本樣式與佈局 --- */
+        :root {
+            --white-key-color: #ffffff;
+            --white-key-active-color: #a2d2ff;
+            --black-key-color: #222222;
+            --black-key-active-color: #0077b6;
+            --border-color: #999999;
+            --control-bg-color: #282828;
+            --text-color: #e0e0e0;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: #333;
+            color: var(--text-color);
+            user-select: none;
+        }
+
+        #app-container {
+            width: 100%;
+            max-width: 1400px;
+            display: flex;
+            flex-direction: column;
+            background-color: #1c1c1c;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            margin: 1rem;
+        }
+
+        #loading-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.75);
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+            z-index: 1000;
+            transition: opacity 0.5s;
+            cursor: pointer;
+            text-align: center;
+            padding: 20px;
+        }
+
+        /* --- 控制面板樣式 --- */
+        .controls {
+            padding: 1rem 1.5rem;
+            background-color: var(--control-bg-color);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+            align-items: center;
+            border-bottom: 2px solid #444;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .control-group label {
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+        
+        .control-group .value-display {
+            font-weight: bold;
+            color: #a2d2ff;
+        }
+
+        .control-group input[type="range"] {
+            width: 180px;
+        }
+
+        /* --- 延音開關樣式 --- */
+        .sustain-switch {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .switch { position: relative; display: inline-block; width: 50px; height: 28px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #555; transition: .4s; border-radius: 28px; }
+        .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: #2196F3; }
+        input:checked + .slider:before { transform: translateX(22px); }
+
+        /* --- 鋼琴預覽縮圖 (Minimap) --- */
+        #piano-overview-container {
+            position: relative;
+            width: 300px;
+            height: 40px;
+            background-color: #555;
+            border-radius: 4px;
+            cursor: pointer;
+            padding: 4px;
+        }
+        #piano-overview {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+        }
+        .overview-key {
+            flex-grow: 1;
+            border-left: 1px solid #777;
+        }
+        .overview-key.white { background-color: #fff; }
+        .overview-key.black {
+            position: absolute;
+            width: 1.2%; /* 52 white keys, 100/52 * 0.6 */
+            height: 60%;
+            background-color: #000;
+            top: 4px;
+            transform: translateX(-50%);
+        }
+        #overview-viewport {
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: 100%;
+            background-color: rgba(33, 150, 243, 0.4);
+            border: 2px solid #2196F3;
+            border-radius: 4px;
+            cursor: grab;
+        }
+        #overview-viewport:active { cursor: grabbing; }
+
+
+        /* --- 主鋼琴樣式 --- */
+        #piano {
+            display: flex;
+            position: relative;
+            width: 100%;
+            height: 250px;
+            background: linear-gradient(to bottom, #444, #222);
+        }
+
+        .key {
+            position: relative;
+            border: 1px solid var(--border-color);
+            border-radius: 0 0 5px 5px;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            padding-bottom: 10px;
+            font-size: 0.8rem;
+            color: #555;
+            transition: background-color 0.1s ease;
+        }
+
+        .key.white {
+            flex-grow: 1;
+            background-color: var(--white-key-color);
+            height: 100%;
+            border-top: none;
+            box-shadow: inset 0 2px 5px rgba(0,0,0,0.1), 0 2px 3px rgba(0,0,0,0.2);
+        }
+
+        .key.white.active {
+            background-color: var(--white-key-active-color);
+            box-shadow: inset 0 2px 10px rgba(0,0,0,0.2);
+        }
+
+        .key.black {
+            position: absolute;
+            height: 60%;
+            background-color: var(--black-key-color);
+            z-index: 10;
+            transform: translateX(-50%);
+            border-width: 1px 2px 5px;
+            border-style: solid;
+            border-color: #111;
+            box-shadow: inset 0 -3px 5px rgba(255,255,255,0.1), 0 3px 5px rgba(0,0,0,0.4);
+        }
+        
+        .key.black .key-label { color: #aaa; font-size: 0.7rem; }
+        .key.black.active {
+            background-color: var(--black-key-active-color);
+            box-shadow: inset 0 -2px 3px rgba(255,255,255,0.1), 0 1px 2px rgba(0,0,0,0.3);
+        }
+
+        /* --- 響應式設計 --- */
+        @media (max-width: 900px) {
+            .controls {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 1rem;
+            }
+            .control-group input[type="range"] { width: 250px; }
+            #piano-overview-container { width: 100%; max-width: 400px; }
+        }
+        @media (max-width: 768px) {
+            body { align-items: flex-start; }
+            #app-container { margin: 0; border-radius: 0; min-height: 100vh; }
+            #piano { height: 200px; }
+            .key-label { font-size: 0.6rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app-container">
+        <div id="loading-overlay">
+            請點擊螢幕任何地方<br>以啟用並載入真實鋼琴音源
+        </div>
+        
+        <div class="controls">
+            <div class="control-group">
+                <label for="num-keys">琴鍵數量: <span id="num-keys-value" class="value-display">25</span></label>
+                <input type="range" id="num-keys" min="8" max="88" value="25">
+            </div>
+            <div class="control-group">
+                <label>顯示範圍 (區域1)</label>
+                <div id="piano-overview-container">
+                    <div id="piano-overview"></div>
+                    <div id="overview-viewport"></div>
+                </div>
+            </div>
+            <div class="control-group sustain-switch">
+                <label for="sustain">延音控制</label>
+                <label class="switch">
+                    <input type="checkbox" id="sustain">
+                    <span class="slider"></span>
+                </label>
+            </div>
+        </div>
+        <div id="piano"></div>
+    </div>
+
+    <script>
+    // --- 1. 初始化與常數定義 ---
+    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    let isAudioReady = false;
+    const activeNodes = {};
+    const loadedBuffers = {};
+
+    // 內嵌的 Base64 編碼鋼琴音源樣本 (MP3格式) - 7個樣本以提高音質
+    const audioSamples = {
+    'A0': 'https://your-host.com/path/to/A0.mp3',
+    'C2': 'https://your-host.com/path/to/C2.mp3',
+    // ... 依 sampledNotes 繼續添加 C3, C4, C5, C6, C7
+};
+    const sampledNotes = {
+        21: { note: 'A0', data: audioSamples['A0'] },
+        36: { note: 'C2', data: audioSamples['C2'] },
+        48: { note: 'C3', data: audioSamples['C3'] },
+        60: { note: 'C4', data: audioSamples['C4'] },
+        72: { note: 'C5', data: audioSamples['C5'] },
+        84: { note: 'C6', data: audioSamples['C6'] },
+        96: { note: 'C7', data: audioSamples['C7'] },
+    };
+    
+    const ALL_KEYS = (() => {
+        const keys = [];
+        const notes = ['A', 'A#', 'B', 'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#'];
+        const types = ['white', 'black', 'white', 'white', 'black', 'white', 'black', 'white', 'white', 'black', 'white', 'black'];
+        
+        // Standard piano starts at A0 (MIDI 21) and ends at C8 (MIDI 108)
+        for (let i = 0; i < 88; i++) {
+            const midiNote = i + 21;
+            // Corrected octave calculation
+            const octave = Math.floor((midiNote - 12) / 12);
+            // Corrected note name calculation
+            const noteIndex = (midiNote - 21 + 9) % 12;
+            const note = notes[noteIndex];
+            const type = types[noteIndex];
+            
+            keys.push({
+                id: `${note}${octave}`,
+                midi: midiNote,
+                note: note,
+                octave: octave,
+                type: type
+            });
+        }
+        // Fix the first two keys which are special cases in the pattern
+        keys[0] = { id: 'A0', midi: 21, note: 'A', octave: 0, type: 'white' };
+        keys[1] = { id: 'A#0', midi: 22, note: 'A#', octave: 0, type: 'black' };
+        keys[2] = { id: 'B0', midi: 23, note: 'B', octave: 0, type: 'white' };
+        return keys;
+    })();
+
+    // DOM Elements
+    const pianoContainer = document.getElementById('piano');
+    const numKeysSlider = document.getElementById('num-keys');
+    const sustainToggle = document.getElementById('sustain');
+    const numKeysValueDisplay = document.getElementById('num-keys-value');
+    const loadingOverlay = document.getElementById('loading-overlay');
+    
+    // Minimap Elements
+    const overviewContainer = document.getElementById('piano-overview-container');
+    const overview = document.getElementById('piano-overview');
+    const viewport = document.getElementById('overview-viewport');
+
+    let currentStartKeyIndex = Math.floor(ALL_KEYS.length / 2) - Math.floor(parseInt(numKeysSlider.value) / 2); // Default start near middle C
+
+    // --- 2. 音訊處理 ---
+
+    async function initAudio() {
+        if (isAudioReady) return; // 防止重複初始化
+        
+        loadingOverlay.textContent = '正在解碼音源...';
+
+        try {
+            const promises = Object.entries(sampledNotes).map(async ([midi, sample]) => {
+                const response = await fetch(sample.data);
+                const arrayBuffer = await response.arrayBuffer();
+                loadedBuffers[midi] = await audioContext.decodeAudioData(arrayBuffer);
+            });
+            await Promise.all(promises);
+            isAudioReady = true;
+            loadingOverlay.style.opacity = '0';
+            setTimeout(() => loadingOverlay.style.display = 'none', 500);
+        } catch (e) {
+            loadingOverlay.textContent = "錯誤：音源解碼失敗。請刷新頁面再試。";
+            console.error("Audio decoding failed:", e);
+        }
+    }
+
+    // 瀏覽器需要使用者互動來啟動 AudioContext
+    function unlockAudio() {
+        if (audioContext.state === 'suspended') {
+            audioContext.resume().then(() => {
+                console.log("AudioContext Resumed");
+                initAudio(); // 在 Context 恢復後開始載入音訊
+            });
+        } else {
+            initAudio();
+        }
+        // 移除監聽器，確保只執行一次
+        document.body.removeEventListener('click', unlockAudio);
+        document.body.removeEventListener('touchstart', unlockAudio);
+    }
+
+    function getBestSample(midi) {
+        const sampleMidis = Object.keys(loadedBuffers).map(Number);
+        const closestMidi = sampleMidis.reduce((prev, curr) => 
+            Math.abs(curr - midi) < Math.abs(prev - midi) ? curr : prev
+        );
+        return {
+            buffer: loadedBuffers[closestMidi],
+            semitone_diff: midi - closestMidi
+        };
+    }
+
+    function playNote(keyData) {
+        if (!isAudioReady || audioContext.state !== 'running') return;
+        
+        const noteId = keyData.id;
+        if (activeNodes[noteId]) return;
+
+        const { buffer, semitone_diff } = getBestSample(keyData.midi);
+        const playbackRate = Math.pow(2, semitone_diff / 12);
+
+        const source = audioContext.createBufferSource();
+        source.buffer = buffer;
+        source.playbackRate.value = playbackRate;
+
+        const gainNode = audioContext.createGain();
+        gainNode.gain.setValueAtTime(0, audioContext.currentTime);
+        gainNode.gain.linearRampToValueAtTime(0.7, audioContext.currentTime + 0.02);
+
+        source.connect(gainNode);
+        gainNode.connect(audioContext.destination);
+        source.start();
+
+        activeNodes[noteId] = { source, gainNode };
+    }
+
+    function stopNote(keyData) {
+        const noteId = keyData.id;
+        const node = activeNodes[noteId];
+        if (!node) return;
+
+        const isSustainOn = sustainToggle.checked;
+        const releaseTime = isSustainOn ? 1.8 : 0.15;
+
+        node.gainNode.gain.cancelScheduledValues(audioContext.currentTime);
+        node.gainNode.gain.setValueAtTime(node.gainNode.gain.value, audioContext.currentTime);
+        node.gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + releaseTime);
+
+        node.source.stop(audioContext.currentTime + releaseTime + 0.1);
+        delete activeNodes[noteId];
+    }
+
+    // --- 3. UI 生成 ---
+
+    function generatePiano() {
+        pianoContainer.innerHTML = '';
+        const numVisibleKeys = parseInt(numKeysSlider.value);
+        const visibleKeys = ALL_KEYS.slice(currentStartKeyIndex, currentStartKeyIndex + numVisibleKeys);
+
+        numKeysValueDisplay.textContent = numVisibleKeys;
+        
+        const whiteKeys = visibleKeys.filter(key => key.type === 'white');
+        const whiteKeyWidth = whiteKeys.length > 0 ? 100 / whiteKeys.length : 100;
+        let whiteKeyCounter = 0;
+
+        visibleKeys.forEach(keyData => {
+            const keyElement = document.createElement('div');
+            keyElement.classList.add('key', keyData.type);
+            keyElement.dataset.id = keyData.id;
+
+            const labelElement = document.createElement('div');
+            labelElement.classList.add('key-label');
+            labelElement.textContent = keyData.id;
+            keyElement.appendChild(labelElement);
+
+            if (keyData.type === 'white') {
+                keyElement.style.width = `${whiteKeyWidth}%`;
+                whiteKeyCounter++;
+            } else {
+                keyElement.style.left = `${(whiteKeyCounter - 0.5) * whiteKeyWidth}%`;
+                keyElement.style.width = `${whiteKeyWidth * 0.6}%`;
+            }
+
+            const play = (e) => {
+                e.preventDefault();
+                playNote(keyData);
+                keyElement.classList.add('active');
+            };
+            const stop = (e) => {
+                e.preventDefault();
+                stopNote(keyData);
+                keyElement.classList.remove('active');
+            };
+
+            keyElement.addEventListener('mousedown', play);
+            keyElement.addEventListener('mouseup', stop);
+            keyElement.addEventListener('mouseleave', stop);
+            keyElement.addEventListener('touchstart', play, { passive: false });
+            keyElement.addEventListener('touchend', stop);
+            
+            pianoContainer.appendChild(keyElement);
+        });
+    }
+
+    function generateMinimap() {
+        overview.innerHTML = '';
+        const whiteKeys = ALL_KEYS.filter(k => k.type === 'white');
+        const whiteKeyCount = whiteKeys.length;
+        let whiteKeyIndex = 0;
+
+        ALL_KEYS.forEach((key, index) => {
+            const keyEl = document.createElement('div');
+            keyEl.classList.add('overview-key', key.type);
+            if (key.type === 'white') {
+                keyEl.style.width = `${100 / whiteKeyCount}%`;
+                whiteKeyIndex++;
+            } else {
+                // Find the previous white key's index in the full list
+                let prevWhiteKeyListIndex = -1;
+                for (let i = index - 1; i >= 0; i--) {
+                    if(ALL_KEYS[i].type === 'white') {
+                        prevWhiteKeyListIndex = i;
+                        break;
+                    }
+                }
+                // Count white keys up to that point
+                let whiteKeysBefore = ALL_KEYS.slice(0, prevWhiteKeyListIndex + 1).filter(k => k.type === 'white').length;
+                keyEl.style.left = `${(whiteKeysBefore + 0.5) * (100/whiteKeyCount)}%`;
+            }
+            overview.appendChild(keyEl);
+        });
+    }
+
+    // --- 4. 預覽區域互動邏輯 ---
+
+    function updateViewport() {
+        const numVisibleKeys = parseInt(numKeysSlider.value);
+        const totalKeys = ALL_KEYS.length;
+
+        const viewportWidth = (numVisibleKeys / totalKeys) * 100;
+        const viewportLeft = (currentStartKeyIndex / totalKeys) * 100;
+
+        viewport.style.width = `${viewportWidth}%`;
+        viewport.style.left = `${viewportLeft}%`;
+    }
+
+    function handleMinimapInteraction(e) {
+        e.preventDefault();
+        const rect = overviewContainer.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const x = clientX - rect.left;
+        
+        const numVisibleKeys = parseInt(numKeysSlider.value);
+        const totalKeys = ALL_KEYS.length;
+
+        let newLeftPercent = (x / rect.width) * 100 - ((numVisibleKeys / totalKeys) * 100) / 2;
+        
+        newLeftPercent = Math.max(0, newLeftPercent);
+        newLeftPercent = Math.min(100 - (numVisibleKeys / totalKeys) * 100, newLeftPercent);
+
+        currentStartKeyIndex = Math.round(newLeftPercent / 100 * totalKeys);
+        
+        updateAndRedraw();
+    }
+
+    function setupMinimapDrag() {
+        let isDragging = false;
+        let startX, startLeft;
+
+        const startDrag = (e) => {
+            e.preventDefault();
+            if (e.target !== viewport) return;
+            isDragging = true;
+            viewport.style.cursor = 'grabbing';
+            startX = e.touches ? e.touches[0].clientX : e.clientX;
+            startLeft = viewport.offsetLeft;
+            document.addEventListener('mousemove', onDrag);
+            document.addEventListener('mouseup', endDrag);
+            document.addEventListener('touchmove', onDrag, { passive: false });
+            document.addEventListener('touchend', endDrag);
+        };
+
+        const onDrag = (e) => {
+            if (!isDragging) return;
+            e.preventDefault();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const dx = clientX - startX;
+            const containerWidth = overviewContainer.offsetWidth;
+            
+            let newLeft = startLeft + dx;
+            
+            newLeft = Math.max(0, newLeft);
+            newLeft = Math.min(containerWidth - viewport.offsetWidth, newLeft);
+
+            const newLeftPercent = (newLeft / containerWidth) * 100;
+            currentStartKeyIndex = Math.round(newLeftPercent / 100 * ALL_KEYS.length);
+            
+            updateAndRedraw();
+        };
+
+        const endDrag = () => {
+            isDragging = false;
+            viewport.style.cursor = 'grab';
+            document.removeEventListener('mousemove', onDrag);
+            document.removeEventListener('mouseup', endDrag);
+            document.removeEventListener('touchmove', onDrag);
+            document.removeEventListener('touchend', endDrag);
+        };
+
+        viewport.addEventListener('mousedown', startDrag);
+        viewport.addEventListener('touchstart', startDrag, { passive: false });
+        overviewContainer.addEventListener('mousedown', (e) => { // Use mousedown for click-to-jump
+            if (e.target !== viewport) {
+                handleMinimapInteraction(e);
+            }
+        });
+    }
+
+    // --- 5. 主流程與事件綁定 ---
+
+    function updateAndRedraw() {
+        updateViewport();
+        generatePiano();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        // 綁定事件以啟用音訊
+        document.body.addEventListener('click', unlockAudio, { once: true });
+        document.body.addEventListener('touchstart', unlockAudio, { once: true });
+        loadingOverlay.addEventListener('click', unlockAudio, { once: true });
+        
+        numKeysSlider.addEventListener('input', () => {
+            const numVisibleKeys = parseInt(numKeysSlider.value);
+            const maxStart = ALL_KEYS.length - numVisibleKeys;
+            if (currentStartKeyIndex > maxStart) {
+                currentStartKeyIndex = maxStart;
+            }
+            updateAndRedraw();
+        });
+
+        generateMinimap();
+        setupMinimapDrag();
+        updateAndRedraw(); // Initial draw
+    });
+    </script>
+</body>
+</html>
